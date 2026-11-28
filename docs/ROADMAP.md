@@ -214,7 +214,7 @@ alert http any any -> $HOME_NET any (
 - [ ] **IPS 模式**：Linux 用 NFQUEUE 做 inline 阻擋，讓 `drop` 規則真正生效
 - [ ] **QUIC Initial 解密**：從 QUIC Initial 封包取出 SNI。Initial 的金鑰是由公開的 salt 和連線 ID 推導出來的（RFC 9001），可以順便練習密碼學
 - [ ] **加密流量分析**：在不解密的情況下，用封包長度、時間間隔、JA4 做分類（偏機器學習）
-- [ ] **Web 儀表板**：讀取 EVE JSON 做視覺化
+- [x] **Web 儀表板**：讀取 EVE JSON 做視覺化（`0cf9f80`：`dashboard/`，Go 標準函式庫 + 內嵌的原生 JS／SVG 前端，沒有外部相依，不連結 libpcap、不影響 sandbox 與 `make test`。告警時間軸（依優先級堆疊）、來源 IP／規則／目的 port 排行（點擊下鑽）、引擎統計圖（pps、Mbit/s、flow、記憶體，有資料時加上延遲與丟包率）、最近告警表；時間範圍相對於 log 中最新事件，離線 pcap 也適用。啟動時先讀輪替檔，之後追蹤即時 log，可處理 rename／重建／copytruncate 三種輪替方式；告警與 stats 存在固定容量的 ring 裡。log 內容視為不可信：只用 `textContent` 放進頁面、嚴格 CSP、只接受 GET、loopback 監聽時檢查 Host（防 DNS rebinding）。**介面約定**：`docs/eve-schema.json`（封閉物件），`make schema`（已納入 `make test`）用內建的 JSON Schema 子集驗證所有回歸 pcap 輸出的每一行，CI 的 `eve-schema` job 另外用 `jsonschema` 套件交叉驗證。測試：`go test -race`（解析、彙總、輪替、API 與安全標頭）、`FuzzParseLine`，CI 的 `dashboard` job 每次 fuzz 30 秒。使用方式見 [`dashboard/README.md`](../dashboard/README.md)）
 - [ ] **規則轉換器**：把 Suricata 規則轉成 SimpleIDS 支援的子集，不支援的部分要回報
 
 ---

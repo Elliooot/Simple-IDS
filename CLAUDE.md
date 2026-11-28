@@ -3,13 +3,14 @@
 以 C + libpcap 撰寫的教學用網路入侵偵測系統（NIDS）。
 
 - **規格與發展計畫**：@docs/ROADMAP.md（開始任何工作前先讀；完成項目要回頭勾選，並註記 commit）
-- **目前進度**：Phase 5 完成（libFuzzer 7 個 target + CI smoke + nightly、降權 + seccomp／macOS sandbox、編譯強化（FORTIFY=3、PIE、full RELRO）、INI 設定檔、log 輪替、stats 事件、bench 加入每封包延遲與 peak RSS；300 條規則 670 Mbit/s、RSS 80 MiB），接下來是 Phase 6（進階選配）；Phase 5 的「每個 fuzz target 累積 24 小時」由 `.github/workflows/fuzz.yml` nightly 累積（合併進 `main` 後才會排程執行）
+- **目前進度**：Phase 5 完成（libFuzzer 7 個 target + CI smoke + nightly、降權 + seccomp／macOS sandbox、編譯強化（FORTIFY=3、PIE、full RELRO）、INI 設定檔、log 輪替、stats 事件、bench 加入每封包延遲與 peak RSS；300 條規則 670 Mbit/s、RSS 80 MiB），接下來是 Phase 6（進階選配，已完成：Web 儀表板 `dashboard/`）；Phase 5 的「每個 fuzz target 累積 24 小時」由 `.github/workflows/fuzz.yml` nightly 累積（合併進 `main` 後才會排程執行）
 - **溝通語言**：回覆使用繁體中文
 
 ## 建置與執行
 - `make`：建置 `./SimpleIDS`，需要 libpcap 和 PCRE2（Ubuntu：`libpcap-dev libpcre2-dev pkg-config`；macOS：`brew install pcre2`）
-- `make test`：單元測試 + pcap 回歸測試 + 規避測試集報告（`tests/evasion/report.py`，偵測率 < 95% 或有未記錄的漏報就失敗）+ CLI 測試（`tests/cli/test_cli.py`：`--test-rules`、SIGHUP 重載）+ 規則庫測試（`tests/rules/test_library.py`：每條 `rules/crs/` 規則都要命中自己的樣本，正常流量語料不能有任何告警）；`make asan`：用 ASan/UBSan 建置並跑全部測試；`make pcaps`：重新產生 `tests/pcaps/`；`make bench`：10 條 vs 全部規則的吞吐量比較（掉 ≥ 30% 就失敗），另外量每封包延遲與 peak RSS（> 256 MB 就失敗）
+- `make test`：單元測試 + pcap 回歸測試 + 規避測試集報告（`tests/evasion/report.py`，偵測率 < 95% 或有未記錄的漏報就失敗）+ CLI 測試（`tests/cli/test_cli.py`：`--test-rules`、SIGHUP 重載）+ 規則庫測試（`tests/rules/test_library.py`：每條 `rules/crs/` 規則都要命中自己的樣本，正常流量語料不能有任何告警）+ log schema 檢查（`make schema`：`tests/schema/check_log.py` 驗證每一行都符合 `docs/eve-schema.json`）；`make asan`：用 ASan/UBSan 建置並跑全部測試；`make pcaps`：重新產生 `tests/pcaps/`；`make bench`：10 條 vs 全部規則的吞吐量比較（掉 ≥ 30% 就失敗），另外量每封包延遲與 peak RSS（> 256 MB 就失敗）
 - Fuzz：`make fuzz`（需要 clang 與 libFuzzer runtime，Ubuntu：`clang libclang-rt-18-dev`；`FUZZ_TIME=秒數`、`FUZZ_JOBS=N`、`FUZZ_TARGETS="http dns"`），target 在 `tests/fuzz/fuzz_*.c`（decode、http、tls、dns、rules、engine、config），log 和 crash 在 `build/fuzz/`；`make fuzz-replay`（`make test` 會跑）用一般編譯器重播種子和 `tests/fuzz/regressions/`；`make hardening` 檢查 PIE／RELRO／NX／stack protector／FORTIFY（`HARDEN=0` 關閉強化旗標）
+- 儀表板：`make dashboard`（需要 Go ≥ 1.22，輸出 `build/simpleids-dashboard`），`make dashboard-test`（gofmt + vet + `go test -race`）；`./build/simpleids-dashboard -log logs/ids.log` 後開 `http://127.0.0.1:8080/`（`-follow=false` 只讀一次，`-log -` 讀 stdin）。只讀 log，不屬於 `make test`。說明見 `dashboard/README.md`
 - 即時監聽：`sudo ./SimpleIDS -i <iface>`（macOS 的 loopback 介面是 `lo0`，Linux 是 `lo`）
 - 離線分析：`./SimpleIDS -r file.pcap`（不需要 root）；`-l` 指定 JSON log（`-` 輸出到 stdout），`-q` 不在終端機印告警
 - 設定檔：`-c etc/simpleids.conf`（INI 子集，列出所有設定與預設值）；優先順序是預設 < 設定檔 < 命令列，`-R` 會取代設定檔的規則路徑。降權與 sandbox：`-u USER`／`-g GROUP`（開好裝置、log、規則之後才切換），預設會進 seccomp（Linux）／sandbox（macOS），`--no-sandbox` 關閉；sanitizer 建置不進 seccomp。log 輪替：`--log-max-size SIZE`、`--log-max-files N`；統計：`--stats-interval S`（寫 `event_type:"stats"` 到 log）、`--measure-latency`；`kill -USR1 <pid>` 立刻寫一筆 stats
@@ -36,4 +37,6 @@
 - 新增或修改 `rules/crs/` 的規則時，一定要在 `tests/rules/samples.py` 補對應樣本；誤報要加進 `CLEAN` 語料，再跑 `make library`。規則總數（核心 + 規則庫）上限 300（`tests/unit/test_rules.c` 會檢查）。
 - 回歸測試和規避測試集固定只載入核心規則（`-R rules`），所以 `rules/crs/` 的變動不會改到 `tests/pcaps/*.expected.json`。
 - 規則檔的 pcre 跳脫：`\\` 保留為 regex 跳脫，`\"`、`\;` 會被還原；content 裡的 `|` 和 `;` 要寫成 `|7c|`、`|3b|`。
+- JSON log 格式是 C 程式和 `dashboard/` 之間的介面約定，定義在 `docs/eve-schema.json`（物件是封閉的）。修改 `src/output/output.c` 或 `engine.c` 的 stats 輸出時，要在同一個 commit 更新 schema 和 `dashboard/eve.go`，必要時用 `make dashboard-fixture` 重新產生 `dashboard/testdata/sample.log`，再跑 `make schema` 和 `make dashboard-test`。
+- 儀表板會顯示攻擊者可控的資料（payload、msg）：前端只能用 `textContent`／text node，不可使用 `innerHTML`；也不要放寬 CSP。
 - 不要 commit 編譯產物，例如 `SimpleIDS`、`*.o`、`__pycache__`、`build/`。
