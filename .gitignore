@@ -10,6 +10,8 @@
 *.dSYM/
 src/SimpleIDS
 src/sniffer
+/dashboard/dashboard
+/dashboard/simpleids-dashboard
 
 # Python
 __pycache__/
@@ -18,3 +20,4 @@ __pycache__/
 # Runtime output
 /logs/
 *.log
+!/dashboard/testdata/*.log

@@ -4,6 +4,10 @@
 #   make test       unit tests + pcap regression tests + evasion report
 #                   + CLI tests (--test-rules, SIGHUP reload)
 #                   + rule library test (one sample per rule, clean corpus)
+#                   + JSON log schema check (docs/eve-schema.json)
+#   make schema     every log line from tests/pcaps matches docs/eve-schema.json
+#   make dashboard  build the web dashboard (Go) into build/simpleids-dashboard
+#   make dashboard-test  go vet + go test -race for dashboard/
 #   make fuzz       run every libFuzzer target for FUZZ_TIME seconds (clang)
 #   make fuzz-replay  run the fuzz targets over seeds + crash reproducers
 #                   (part of make test; works with any compiler)
@@ -20,6 +24,7 @@
 SHELL   := /bin/bash
 CC      ?= cc
 PYTHON  ?= python3
+GO      ?= go
 
 CFLAGS  ?= -O2
 CFLAGS  += -std=gnu11 -Wall -Wextra -Wshadow -Wformat=2 -Iinclude -MMD -MP
@@ -107,7 +112,7 @@ FUZZ_BINS   := $(FUZZ_TARGETS:%=$(BUILD)/fuzz_%)
 REPLAY_BINS := $(FUZZ_TARGETS:%=$(BUILD)/replay_%)
 
 .PHONY: all test unit regression evasion cli library bench asan pcaps run clean hardening \
-        fuzz fuzz-build fuzz-replay fuzz-seeds
+        fuzz fuzz-build fuzz-replay fuzz-seeds schema dashboard dashboard-test dashboard-fixture
 
 all: $(BIN)
 
@@ -143,6 +148,12 @@ cli: $(BIN)
 
 library: $(BIN)
 	$(PYTHON) tests/rules/test_library.py --bin ./$(BIN)
+
+# The JSON log is the interface to dashboard/: every line SimpleIDS
+# writes for tests/pcaps (and the dashboard's fixture) must match
+# docs/eve-schema.json. SCHEMA_ARGS=--require-jsonschema in CI.
+schema: $(BIN)
+	$(PYTHON) tests/schema/check_log.py --bin ./$(BIN) $(SCHEMA_ARGS)
 
 fuzz-seeds:
 	@rm -rf $(FUZZ_SEEDS)
@@ -182,7 +193,7 @@ fuzz: fuzz-build fuzz-seeds
 hardening: $(BIN)
 	$(PYTHON) tests/hardening/check.py --bin ./$(BIN) $(if $(filter 1,$(SAN) $(FUZZ)),--sanitizer)
 
-test: unit regression evasion cli library fuzz-replay $(if $(filter 1,$(HARDEN)),hardening)
+test: unit regression evasion cli library schema fuzz-replay $(if $(filter 1,$(HARDEN)),hardening)
 
 .SECONDARY: $(FUZZ_OBJ) $(BUILD)/tests/fuzz/standalone.o
 
@@ -197,6 +208,26 @@ pcaps:
 
 run: $(BIN)
 	sudo ./$(BIN)
+
+# The dashboard only reads the JSON log; it is not part of make test
+# (it needs Go, the C build does not).
+dashboard:
+	cd dashboard && $(GO) build -trimpath -o ../build/simpleids-dashboard .
+
+dashboard-test:
+	cd dashboard && test -z "$$(gofmt -l .)" || { gofmt -l .; echo "gofmt needed"; exit 1; }
+	cd dashboard && $(GO) vet ./... && $(GO) test -race -count=1 ./...
+
+# Regenerate dashboard/testdata/sample.log from real SimpleIDS output.
+# The Go tests count its events: update TestParseFixture if they change.
+dashboard-fixture: $(BIN)
+	@out=dashboard/testdata/sample.log; : > $$out; \
+	for p in http_signatures dns http_rate evasion; do \
+	    ./$(BIN) -r tests/pcaps/$$p.pcap -l - -q --stats-interval 5 >> $$out 2>/dev/null || exit 1; \
+	done; \
+	./$(BIN) -r tests/pcaps/tls_fingerprint.pcap -R tests/pcaps/tls_fingerprint.rules -l - -q \
+	    --stats-interval 5 --measure-latency >> $$out 2>/dev/null || exit 1; \
+	wc -l $$out
 
 clean:
 	rm -rf build SimpleIDS

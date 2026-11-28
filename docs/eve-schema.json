@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Elliooot/Simple-IDS/docs/eve-schema.json",
+  "title": "SimpleIDS EVE JSON log line",
+  "description": "One line of the JSON log written by SimpleIDS (-l). This is the contract between src/output/output.c, src/core/engine.c (stats) and dashboard/. Objects are closed (additionalProperties: false): adding a field to the C output without adding it here fails `make schema`. tests/schema/check_log.py validates with a built-in subset of JSON Schema: type, const, enum, pattern, minimum, maximum, properties, required, additionalProperties, dependentRequired, oneOf, $ref to #/$defs.",
+  "oneOf": [
+    { "$ref": "#/$defs/alert_event" },
+    { "$ref": "#/$defs/stats_event" }
+  ],
+  "$defs": {
+    "timestamp": {
+      "description": "UTC, microseconds. Packet time for -r, capture time live.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$"
+    },
+    "ip": {
+      "description": "IPv4 dotted quad or IPv6 text form (inet_ntop).",
+      "type": "string",
+      "pattern": "^([0-9]{1,3}(\\.[0-9]{1,3}){3}|[0-9a-f:.]*:[0-9a-f:.]*)$"
+    },
+    "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+    "count": { "type": "integer", "minimum": 0 },
+    "rate": { "type": "number", "minimum": 0 },
+
+    "alert_event": {
+      "type": "object",
+      "required": ["timestamp", "flow_id", "event_type", "src_ip", "src_port",
+                   "dest_ip", "dest_port", "proto", "alert", "payload", "payload_truncated"],
+      "additionalProperties": false,
+      "properties": {
+        "timestamp": { "$ref": "#/$defs/timestamp" },
+        "flow_id": { "$ref": "#/$defs/count" },
+        "event_type": { "const": "alert" },
+        "src_ip": { "$ref": "#/$defs/ip" },
+        "src_port": { "$ref": "#/$defs/port" },
+        "dest_ip": { "$ref": "#/$defs/ip" },
+        "dest_port": { "$ref": "#/$defs/port" },
+        "proto": { "enum": ["TCP", "UDP"] },
+        "app_proto": {
+          "description": "Present once the flow's application protocol is known.",
+          "enum": ["http", "tls", "dns"]
+        },
+        "alert": {
+          "type": "object",
+          "required": ["action", "sid", "rev", "priority", "source", "msg"],
+          "additionalProperties": false,
+          "properties": {
+            "action": { "enum": ["alert", "drop", "pass"] },
+            "sid": {
+              "description": "Rule sid; anomaly sids are 9000xx (include/simpleids/anomaly.h).",
+              "type": "integer", "minimum": 0
+            },
+            "rev": { "$ref": "#/$defs/count" },
+            "priority": { "type": "integer", "minimum": 0 },
+            "category": { "description": "Rule classtype, when the rule has one.", "type": "string" },
+            "source": { "enum": ["signature", "anomaly"] },
+            "msg": { "type": "string" }
+          }
+        },
+        "payload": {
+          "description": "Matched buffer, at most 256 source bytes; non-ASCII bytes are \\u00XX.",
+          "type": "string"
+        },
+        "payload_truncated": { "type": "boolean" }
+      }
+    },
+
+    "stats_event": {
+      "type": "object",
+      "required": ["timestamp", "event_type", "stats"],
+      "additionalProperties": false,
+      "properties": {
+        "timestamp": { "$ref": "#/$defs/timestamp" },
+        "event_type": { "const": "stats" },
+        "stats": {
+          "type": "object",
+          "required": ["uptime", "capture", "decoder", "flow", "stream", "app", "detect", "memory", "log"],
+          "additionalProperties": false,
+          "properties": {
+            "uptime": { "$ref": "#/$defs/rate" },
+            "capture": {
+              "type": "object",
+              "required": ["packets", "bytes", "interval", "interval_packets", "pps", "mbps"],
+              "additionalProperties": false,
+              "dependentRequired": {
+                "kernel_received": ["kernel_drops", "if_drops", "drop_rate"]
+              },
+              "properties": {
+                "packets": { "$ref": "#/$defs/count" },
+                "bytes": { "$ref": "#/$defs/count" },
+                "interval": { "$ref": "#/$defs/rate" },
+                "interval_packets": { "$ref": "#/$defs/count" },
+                "pps": { "$ref": "#/$defs/rate" },
+                "mbps": { "$ref": "#/$defs/rate" },
+                "kernel_received": { "description": "Live capture only (pcap_stats).", "$ref": "#/$defs/count" },
+                "kernel_drops": { "$ref": "#/$defs/count" },
+                "if_drops": { "$ref": "#/$defs/count" },
+                "drop_rate": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            },
+            "decoder": {
+              "type": "object",
+              "required": ["tcp", "udp", "ipv6", "vlan", "truncated", "skipped"],
+              "additionalProperties": false,
+              "properties": {
+                "tcp": { "$ref": "#/$defs/count" },
+                "udp": { "$ref": "#/$defs/count" },
+                "ipv6": { "$ref": "#/$defs/count" },
+                "vlan": { "$ref": "#/$defs/count" },
+                "truncated": { "$ref": "#/$defs/count" },
+                "skipped": { "$ref": "#/$defs/count" }
+              }
+            },
+            "flow": {
+              "type": "object",
+              "required": ["active", "peak", "created", "timed_out", "evicted", "table_bytes"],
+              "additionalProperties": false,
+              "properties": {
+                "active": { "$ref": "#/$defs/count" },
+                "peak": { "$ref": "#/$defs/count" },
+                "created": { "$ref": "#/$defs/count" },
+                "timed_out": { "$ref": "#/$defs/count" },
+                "evicted": { "$ref": "#/$defs/count" },
+                "table_bytes": { "$ref": "#/$defs/count" }
+              }
+            },
+            "stream": {
+              "type": "object",
+              "required": ["segments", "gaps", "overlaps", "memcap_drops", "memory_bytes",
+                           "memory_peak_bytes", "memcap_bytes"],
+              "additionalProperties": false,
+              "properties": {
+                "segments": { "$ref": "#/$defs/count" },
+                "gaps": { "$ref": "#/$defs/count" },
+                "overlaps": { "$ref": "#/$defs/count" },
+                "memcap_drops": { "$ref": "#/$defs/count" },
+                "memory_bytes": { "$ref": "#/$defs/count" },
+                "memory_peak_bytes": { "$ref": "#/$defs/count" },
+                "memcap_bytes": { "$ref": "#/$defs/count" }
+              }
+            },
+            "app": {
+              "type": "object",
+              "required": ["http_requests", "http_bodies", "tls_hellos", "tls_ech", "dns_queries"],
+              "additionalProperties": false,
+              "properties": {
+                "http_requests": { "$ref": "#/$defs/count" },
+                "http_bodies": { "$ref": "#/$defs/count" },
+                "tls_hellos": { "$ref": "#/$defs/count" },
+                "tls_ech": { "$ref": "#/$defs/count" },
+                "dns_queries": { "$ref": "#/$defs/count" }
+              }
+            },
+            "detect": {
+              "type": "object",
+              "required": ["rules", "evaluations", "candidates", "signature_alerts",
+                           "anomaly_alerts", "thresholded", "pcre_limit", "backtrack_limit"],
+              "additionalProperties": false,
+              "properties": {
+                "rules": { "$ref": "#/$defs/count" },
+                "evaluations": { "$ref": "#/$defs/count" },
+                "candidates": { "$ref": "#/$defs/count" },
+                "signature_alerts": { "$ref": "#/$defs/count" },
+                "anomaly_alerts": { "$ref": "#/$defs/count" },
+                "thresholded": { "$ref": "#/$defs/count" },
+                "pcre_limit": { "$ref": "#/$defs/count" },
+                "backtrack_limit": { "$ref": "#/$defs/count" }
+              }
+            },
+            "memory": {
+              "type": "object",
+              "required": ["rss_peak_bytes"],
+              "additionalProperties": false,
+              "properties": {
+                "rss_peak_bytes": { "$ref": "#/$defs/count" }
+              }
+            },
+            "log": {
+              "type": "object",
+              "required": ["bytes", "rotations", "rotate_errors"],
+              "additionalProperties": false,
+              "properties": {
+                "bytes": { "$ref": "#/$defs/count" },
+                "rotations": { "$ref": "#/$defs/count" },
+                "rotate_errors": { "$ref": "#/$defs/count" }
+              }
+            },
+            "latency_ns": {
+              "description": "Only with --measure-latency.",
+              "type": "object",
+              "required": ["packets", "avg", "p50", "p90", "p99", "p999", "max"],
+              "additionalProperties": false,
+              "properties": {
+                "packets": { "$ref": "#/$defs/count" },
+                "avg": { "$ref": "#/$defs/rate" },
+                "p50": { "$ref": "#/$defs/count" },
+                "p90": { "$ref": "#/$defs/count" },
+                "p99": { "$ref": "#/$defs/count" },
+                "p999": { "$ref": "#/$defs/count" },
+                "max": { "$ref": "#/$defs/count" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -64,6 +64,54 @@ jobs:
           path: build/fuzz/crash-*
           if-no-files-found: ignore
 
+  # The JSON log is the interface between the C engine and dashboard/:
+  # validate it against docs/eve-schema.json with the real jsonschema
+  # package too (make test uses only the built-in subset validator).
+  eve-schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install libpcap, PCRE2 and jsonschema
+        run: |
+          sudo apt-get update && sudo apt-get install -y libpcap-dev libpcre2-dev pkg-config
+          python -m pip install jsonschema
+
+      - name: Every log line matches docs/eve-schema.json
+        run: |
+          make WERROR=1
+          make schema PYTHON=python SCHEMA_ARGS=--require-jsonschema
+
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: dashboard/go.mod
+
+      - name: gofmt, vet, tests (race detector)
+        run: make dashboard-test
+
+      - name: Fuzz the log parser for 30 seconds
+        run: cd dashboard && go test -run '^$' -fuzz FuzzParseLine -fuzztime 30s .
+
+      - name: Keep fuzz crash inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-fuzz-crashes
+          path: dashboard/testdata/fuzz
+          if-no-files-found: ignore
+
+      - name: Build
+        run: make dashboard
+
   hygiene:
     runs-on: ubuntu-latest
     steps:
@@ -71,7 +119,7 @@ jobs:
 
       - name: No build artifacts in the repository (B15)
         run: |
-          if git ls-files | grep -E '(^|/)(SimpleIDS|sniffer)$|\.o$|\.pyc$|__pycache__|(^|/)fuzz-[0-9]+\.log$'; then
+          if git ls-files | grep -E '(^|/)(SimpleIDS|sniffer|simpleids-dashboard)$|^dashboard/dashboard$|\.o$|\.pyc$|__pycache__|(^|/)fuzz-[0-9]+\.log$'; then
             echo "::error::build artifacts are tracked by git"
             exit 1
           fi

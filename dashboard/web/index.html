@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimpleIDS 儀表板</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <h1>SimpleIDS 儀表板</h1>
+  <p id="status" class="status" aria-live="polite">載入中…</p>
+  <label class="toggle"><input type="checkbox" id="auto" checked> 自動更新</label>
+  <label class="toggle"><input type="checkbox" id="utc"> UTC</label>
+</header>
+
+<nav class="filters" aria-label="篩選">
+  <div class="seg" role="group" aria-label="時間範圍" id="ranges">
+    <button type="button" data-range="">全部</button>
+    <button type="button" data-range="15m">15 分鐘</button>
+    <button type="button" data-range="1h">1 小時</button>
+    <button type="button" data-range="6h">6 小時</button>
+    <button type="button" data-range="24h">24 小時</button>
+    <button type="button" data-range="168h">7 天</button>
+  </div>
+  <label>來源
+    <select id="source">
+      <option value="">全部</option>
+      <option value="signature">特徵規則</option>
+      <option value="anomaly">異常偵測</option>
+    </select>
+  </label>
+  <label>優先級
+    <select id="priority">
+      <option value="">全部</option>
+      <option value="1">P1</option>
+      <option value="2">P2</option>
+      <option value="3">P3</option>
+      <option value="4">P4+</option>
+    </select>
+  </label>
+  <div id="chips" class="chips"></div>
+  <p class="hint">時間範圍以 log 中最新一筆事件為準（離線 pcap 用封包時間）</p>
+</nav>
+
+<main>
+  <section class="kpis" id="kpis" aria-label="摘要"></section>
+
+  <section class="card" id="timeline-card">
+    <div class="card-head">
+      <h2>告警時間軸</h2>
+      <p class="sub" id="timeline-sub"></p>
+      <button type="button" class="link" data-table="timeline">表格</button>
+    </div>
+    <div class="legend" id="timeline-legend"></div>
+    <div class="chart" id="timeline"></div>
+  </section>
+
+  <div class="grid3">
+    <section class="card">
+      <div class="card-head"><h2>來源 IP 排行</h2><p class="sub">點一下篩選</p></div>
+      <div id="top-sources" class="bars"></div>
+    </section>
+    <section class="card wide">
+      <div class="card-head"><h2>規則命中排行</h2><p class="sub">點一下篩選</p></div>
+      <div id="top-rules" class="bars"></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>目的 port</h2></div>
+      <div id="top-ports" class="bars"></div>
+    </section>
+  </div>
+
+  <section class="card" id="stats-card">
+    <div class="card-head">
+      <h2>引擎統計</h2>
+      <p class="sub" id="stats-sub"></p>
+      <button type="button" class="link" data-table="stats">表格</button>
+    </div>
+    <div class="grid2" id="stats"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>最近的告警</h2>
+      <p class="sub" id="alerts-sub"></p>
+    </div>
+    <div class="table-wrap">
+      <table class="alerts">
+        <thead><tr>
+          <th scope="col">時間</th><th scope="col">P</th><th scope="col">SID</th>
+          <th scope="col">訊息</th><th scope="col">來源</th><th scope="col">目的</th>
+          <th scope="col">協定</th>
+        </tr></thead>
+        <tbody id="alerts"></tbody>
+      </table>
+    </div>
+    <button type="button" class="more" id="more" hidden>載入更多</button>
+  </section>
+</main>
+
+<dialog id="table-dialog">
+  <div class="dialog-head">
+    <h2 id="table-title"></h2>
+    <button type="button" class="link" id="table-close">關閉</button>
+  </div>
+  <div class="table-wrap" id="table-body"></div>
+</dialog>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+</body>
+</html>
