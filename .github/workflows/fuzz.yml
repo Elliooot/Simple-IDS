@@ -1,18 +1,21 @@
-# Long fuzzing campaign (ROADMAP Phase 5 acceptance: >= 24 hours per
-# target without a crash). Runs nightly and on demand; each target's
-# corpus and its accumulated fuzzing time are kept in the Actions cache,
-# so the hours add up across runs. A crash fails the job and uploads the
-# input; add it to tests/fuzz/regressions/<target>/ with the fix.
+# Weekly fuzzing (ROADMAP Phase 5 acceptance, >= 24 hours per target
+# without a crash, was reached by the nightly 3-hour runs of
+# 2026-11-28 .. 2026-12-09). Now runs 30 minutes per target once a week
+# (about 7 x 33 job-minutes x 4.3 = 1,000 runner-minutes a month) and on
+# demand. Each target's corpus and its accumulated fuzzing time are kept
+# in the Actions cache, so the hours add up across runs. A crash fails the
+# job and uploads the input; add it to tests/fuzz/regressions/<target>/
+# with the fix.
 name: Fuzz
 
 on:
   schedule:
-    - cron: "17 18 * * *"
+    - cron: "17 18 * * 0"     # Sundays 18:17 UTC (Mondays 02:17 in Taiwan)
   workflow_dispatch:
     inputs:
       seconds:
-        description: "Seconds per target"
-        default: "10800"
+        description: "Seconds per target (at most 3000: the job times out at 60 minutes)"
+        default: "1800"
 
 permissions:
   contents: read
@@ -21,13 +24,13 @@ jobs:
   fuzz:
     name: fuzz ${{ matrix.target }}
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         target: [decode, http, tls, dns, rules, engine, config]
     env:
-      SECONDS_PER_TARGET: ${{ github.event.inputs.seconds || '10800' }}
+      SECONDS_PER_TARGET: ${{ github.event.inputs.seconds || '1800' }}
     steps:
       - uses: actions/checkout@v5
 

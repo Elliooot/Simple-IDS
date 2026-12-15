@@ -29,5 +29,6 @@ make fuzz-replay                  # seeds + regressions, any compiler (part of m
 * `standalone.c` replays files without libFuzzer, so gcc and Apple clang
   builds (and the ASan CI jobs) run the same inputs.
 * CI: `fuzz-smoke` runs each target for 45 s on every push;
-  `.github/workflows/fuzz.yml` runs a long campaign nightly and keeps the
+  `.github/workflows/fuzz.yml` runs each target for 30 minutes every Sunday
+  (and on demand) and keeps the
   corpus and the accumulated CPU-hours in the Actions cache.
